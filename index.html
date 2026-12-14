@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f0e9">
+  <title>Grayscale — portrait to ASCII</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+    :root {
+      color-scheme: light;
+      --paper: #f2f0e9;
+      --ink: #20231f;
+      --muted: #767971;
+      --line: #d7d6ce;
+      --green: #c9ef74;
+      --orange: #e4754b;
+      --mono: "DM Mono", "Courier New", monospace;
+      --sans: "DM Sans", sans-serif;
+      --display: "Space Grotesk", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+    }
+
+    button, input { font: inherit; }
+    button { color: inherit; }
+    .shell { width: min(1120px, calc(100% - 48px)); margin: 0 auto; }
+    .topbar {
+      height: 74px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font: 700 16px var(--display); text-decoration: none; color: inherit; }
+    .brand-mark { width: 25px; height: 25px; display: grid; place-items: center; background: var(--ink); color: var(--green); font: 500 15px var(--mono); }
+    .top-note { color: var(--muted); font: 11px var(--mono); letter-spacing: .04em; }
+
+    .intro { padding: 82px 0 46px; display: grid; grid-template-columns: 1fr 250px; gap: 40px; align-items: end; }
+    .eyebrow { margin: 0 0 17px; color: #777b70; font: 11px var(--mono); text-transform: uppercase; letter-spacing: .12em; }
+    h1 { max-width: 720px; margin: 0; font: 600 clamp(48px, 7vw, 82px)/.98 var(--display); letter-spacing: -.055em; }
+    h1 span { color: #85877e; }
+    .intro-aside { padding-bottom: 5px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+    .intro-aside p { margin: 0; }
+    .intro-aside strong { color: var(--ink); font-weight: 600; }
+
+    .workspace { display: grid; grid-template-columns: 1.05fr .95fr; border: 1px solid var(--line); min-height: 390px; }
+    .upload-panel { padding: 24px; border-right: 1px solid var(--line); }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 19px; }
+    .panel-heading h2 { margin: 0; font: 600 13px var(--display); }
+    .step { color: var(--muted); font: 10px var(--mono); }
+    .dropzone {
+      position: relative;
+      min-height: 290px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      border: 1px dashed #aaa99f;
+      background-color: #eeece4;
+      background-image: radial-gradient(#d2d0c6 .7px, transparent .7px);
+      background-size: 13px 13px;
+      text-align: center;
+      transition: border-color .2s, background-color .2s;
+    }
+    .dropzone.is-over { border: 1px solid var(--ink); background-color: #e7eadc; }
+    .upload-icon { width: 48px; height: 48px; margin-bottom: 17px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--paper); }
+    .upload-icon svg { width: 21px; height: 21px; }
+    .drop-title { margin: 0 0 7px; font: 600 16px var(--display); }
+    .drop-copy { margin: 0 0 19px; color: var(--muted); font-size: 12px; }
+    .choose-button, .primary-button, .secondary-button {
+      min-height: 42px;
+      padding: 0 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      border: 1px solid var(--ink);
+      cursor: pointer;
+      font: 500 12px var(--sans);
+      transition: transform .15s, background-color .15s;
+    }
+    .choose-button, .primary-button { background: var(--green); }
+    .choose-button:hover, .primary-button:hover { background: #d5f79a; transform: translateY(-1px); }
+    .secondary-button { background: transparent; }
+    .secondary-button:hover { background: #e7e5dc; }
+    .choose-button svg, .primary-button svg, .secondary-button svg { width: 15px; height: 15px; }
+    #file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+    .file-hint { margin: 14px 0 0; color: var(--muted); font: 10px var(--mono); }
+    .error { min-height: 18px; margin: 9px 0 0; color: #a23e2c; font-size: 12px; }
+
+    .preview-panel { display: flex; flex-direction: column; padding: 24px; }
+    .preview-stage { position: relative; flex: 1; min-height: 290px; display: grid; place-items: center; overflow: hidden; background: #dfe0d8; }
+    .preview-grid { position: absolute; inset: 0; opacity: .35; background-image: linear-gradient(45deg, #c2c5ba 25%, transparent 25%), linear-gradient(-45deg, #c2c5ba 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #c2c5ba 75%), linear-gradient(-45deg, transparent 75%, #c2c5ba 75%); background-size: 26px 26px; background-position: 0 0, 0 13px, 13px -13px, -13px 0; }
+    .preview-empty { z-index: 1; width: 190px; text-align: center; color: #74776e; }
+    .preview-empty .glyph { margin-bottom: 12px; color: var(--ink); font: 28px var(--mono); }
+    .preview-empty p { margin: 0; font: 10px/1.7 var(--mono); }
+    #preview-image { z-index: 1; display: none; max-width: 100%; max-height: 290px; object-fit: contain; }
+    .preview-caption { margin: 12px 0 0; color: var(--muted); font: 10px var(--mono); }
+
+    .bottom-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 17px 0 0; }
+    .privacy-note { margin: 0; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+    .privacy-note svg { width: 14px; height: 14px; color: #68784a; }
+    .primary-button:disabled { opacity: .42; cursor: not-allowed; transform: none; }
+    .footer { margin-top: 37px; padding: 16px 0 25px; display: flex; justify-content: space-between; border-top: 1px solid var(--line); color: var(--muted); font: 10px var(--mono); }
+
+    .result-head { padding: 40px 0 24px; display: flex; align-items: end; justify-content: space-between; gap: 24px; }
+    .result-head h1 { font-size: clamp(36px, 5vw, 56px); }
+    .result-actions { display: flex; gap: 9px; }
+    .result-workspace { border: 1px solid var(--line); }
+    .result-toolbar { min-height: 60px; padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); }
+    .file-label { min-width: 0; display: flex; align-items: center; gap: 9px; font: 11px var(--mono); }
+    .file-label svg { width: 16px; height: 16px; flex: 0 0 auto; }
+    #result-thumb { width: 30px; height: 30px; flex: 0 0 auto; object-fit: cover; border: 1px solid var(--line); }
+    #result-filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .source-strip { min-height: 128px; padding: 14px 18px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); background: #e8e7df; }
+    #source-image { width: 128px; height: 96px; object-fit: contain; background: #d7d8d0; }
+    .source-caption { margin: 0; color: var(--muted); font: 10px/1.7 var(--mono); }
+    .result-settings { display: flex; align-items: center; gap: 22px; }
+    .size-control { display: flex; align-items: center; gap: 12px; white-space: nowrap; font: 10px var(--mono); color: var(--muted); }
+    input[type="range"] { width: 130px; accent-color: #637744; }
+    .color-control { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--muted); font: 10px var(--mono); }
+    .color-control input { accent-color: #637744; }
+    .ascii-wrap { min-height: 420px; max-height: 68vh; overflow: auto; padding: 25px; background: #eeece4; }
+    #ascii-output { width: max-content; min-width: 100%; margin: 0; color: #20231f; font: 8px/.78 var(--mono); white-space: pre; }
+    .result-foot { padding: 12px 0 0; display: flex; justify-content: space-between; color: var(--muted); font: 10px var(--mono); }
+    .hidden { display: none !important; }
+
+    @media (max-width: 720px) {
+      .shell { width: min(100% - 32px, 540px); }
+      .topbar { height: 62px; }
+      .top-note { font-size: 9px; }
+      .intro { padding: 52px 0 28px; display: block; }
+      h1 { font-size: clamp(47px, 13vw, 72px); }
+      .intro-aside { max-width: 330px; padding: 18px 0 0; font-size: 13px; }
+      .workspace { grid-template-columns: 1fr; }
+      .upload-panel { border-right: 0; border-bottom: 1px solid var(--line); padding: 18px; }
+      .preview-panel { padding: 18px; }
+      .dropzone, .preview-stage { min-height: 245px; }
+      .bottom-row { align-items: stretch; flex-direction: column; }
+      .bottom-row .primary-button { width: 100%; }
+      .footer { margin-top: 25px; }
+      .result-head { padding-top: 33px; align-items: flex-start; flex-direction: column; }
+      .result-actions { width: 100%; }
+      .result-actions button { flex: 1; }
+      .result-toolbar { align-items: flex-start; flex-direction: column; }
+      .source-strip { min-height: 110px; }
+      #source-image { width: 108px; height: 80px; }
+      .result-settings { width: 100%; flex-wrap: wrap; gap: 12px; }
+      .size-control { width: 100%; justify-content: space-between; }
+      input[type="range"] { flex: 1; max-width: 180px; }
+      .ascii-wrap { min-height: 350px; max-height: 62vh; padding: 16px; }
+      #ascii-output { font-size: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Grayscale home"><span class="brand-mark">g.</span> grayscale</a>
+      <span class="top-note">A PORTRAIT, REWRITTEN</span>
+    </header>
+
+    <main id="upload-view">
+      <section class="intro">
+        <div>
+          <p class="eyebrow">IMAGE STUDY 001 / ASCII PORTRAITS</p>
+          <h1>Faces, made<br><span>of characters.</span></h1>
+        </div>
+        <div class="intro-aside"><p><strong>Turn a portrait into a field of text.</strong> Drop in a photo and watch its light and shadow become an ASCII original.</p></div>
+      </section>
+
+      <section class="workspace" aria-label="Image to ASCII converter">
+        <div class="upload-panel">
+          <div class="panel-heading"><h2>Choose an image</h2><span class="step">01 / 02</span></div>
+          <div class="dropzone" id="dropzone">
+            <input id="file-input" type="file" accept="image/*" aria-label="Choose an image">
+            <div class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v5h14v-5"/></svg></div>
+            <p class="drop-title">Drop your portrait here</p>
+            <p class="drop-copy">or browse files on your device</p>
+            <button type="button" class="choose-button" id="choose-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 5v14m-7-7h14"/></svg>Choose image</button>
+            <p class="file-hint">JPG, PNG, WEBP · processed on this device</p>
+          </div>
+          <p class="error" id="upload-error" role="alert"></p>
+        </div>
+        <div class="preview-panel">
+          <div class="panel-heading"><h2>Preview</h2><span class="step">LOCAL ONLY</span></div>
+          <div class="preview-stage">
+            <div class="preview-grid" aria-hidden="true"></div>
+            <div class="preview-empty" id="preview-empty"><div class="glyph">[  ·  ·  ·  ]</div><p>YOUR IMAGE WILL<br>APPEAR HERE</p></div>
+            <img id="preview-image" alt="Selected portrait preview">
+          </div>
+          <p class="preview-caption" id="preview-caption">Waiting for an image</p>
+        </div>
+      </section>
+
+      <div class="bottom-row">
+        <p class="privacy-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Your image stays in your browser. Nothing is uploaded.</p>
+        <button type="button" class="primary-button" id="create-button" disabled>Create ASCII portrait <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+      </div>
+    </main>
+
+    <main id="result-view" class="hidden">
+      <section class="result-head">
+        <div><p class="eyebrow">IMAGE STUDY 001 / YOUR ORIGINAL</p><h1>Made of <span>characters.</span></h1></div>
+        <div class="result-actions">
+          <button type="button" class="secondary-button" id="back-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M19 12H5m6 6-6-6 6-6"/></svg>New image</button>
+          <button type="button" class="primary-button" id="download-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>Download .txt</button>
+        </div>
+      </section>
+      <section class="result-workspace" aria-label="ASCII portrait result">
+        <div class="result-toolbar">
+          <div class="file-label"><img id="result-thumb" alt=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v6h5M9 13h7m-7 3h7"/></svg><span id="result-filename">portrait</span></div>
+          <div class="result-settings">
+            <label class="size-control" for="width-range"><span>DETAIL</span><input id="width-range" type="range" min="48" max="240" value="160"><span><span id="width-value">160</span> COLS</span></label>
+            <label class="color-control" for="color-toggle"><input id="color-toggle" type="checkbox" checked> SOURCE COLOR</label>
+          </div>
+        </div>
+        <div class="source-strip"><img id="source-image" alt="Original uploaded image"><p class="source-caption">ORIGINAL IMAGE<br>COLOR-SAMPLED ASCII BELOW</p></div>
+        <div class="ascii-wrap"><pre id="ascii-output" aria-label="ASCII art portrait"></pre></div>
+      </section>
+      <div class="result-foot"><span>GRAYSCALE / ASCII RENDER</span><span id="result-dimensions"></span></div>
+    </main>
+
+    <footer class="footer"><span>GRAYSCALE © 2026</span><span>MADE FROM LIGHT &amp; LETTERS</span></footer>
+  </div>
+  <canvas id="render-canvas" class="hidden"></canvas>
+
+  <script>
+    const fileInput = document.querySelector('#file-input');
+    const dropzone = document.querySelector('#dropzone');
+    const chooseButton = document.querySelector('#choose-button');
+    const createButton = document.querySelector('#create-button');
+    const previewImage = document.querySelector('#preview-image');
+    const previewEmpty = document.querySelector('#preview-empty');
+    const previewCaption = document.querySelector('#preview-caption');
+    const uploadError = document.querySelector('#upload-error');
+    const uploadView = document.querySelector('#upload-view');
+    const resultView = document.querySelector('#result-view');
+    const canvas = document.querySelector('#render-canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const asciiOutput = document.querySelector('#ascii-output');
+    const widthRange = document.querySelector('#width-range');
+    const colorToggle = document.querySelector('#color-toggle');
+    let selectedDataUrl = '';
+    let selectedFilename = 'portrait';
+    let loadedImage = null;
+    let asciiText = '';
+
+    function acceptFile(file) {
+      uploadError.textContent = '';
+      if (!file || !file.type.startsWith('image/')) {
+        uploadError.textContent = 'Please choose a valid image file.';
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        uploadError.textContent = 'Choose an image smaller than 20 MB.';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const image = new Image();
+        image.onload = () => {
+          selectedDataUrl = reader.result;
+          selectedFilename = file.name;
+          loadedImage = image;
+          previewImage.src = selectedDataUrl;
+          previewImage.style.display = 'block';
+          previewEmpty.classList.add('hidden');
+          previewCaption.textContent = `${file.name} · ${image.naturalWidth} × ${image.naturalHeight}`;
+          createButton.disabled = false;
+        };
+        image.onerror = () => { uploadError.textContent = 'This image could not be opened.'; };
+        image.src = reader.result;
+      };
+      reader.onerror = () => { uploadError.textContent = 'Could not read this file. Please try another.'; };
+      reader.readAsDataURL(file);
+    }
+
+    chooseButton.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => acceptFile(fileInput.files[0]));
+    for (const eventName of ['dragenter', 'dragover']) {
+      dropzone.addEventListener(eventName, event => { event.preventDefault(); dropzone.classList.add('is-over'); });
+    }
+    for (const eventName of ['dragleave', 'drop']) {
+      dropzone.addEventListener(eventName, event => { event.preventDefault(); dropzone.classList.remove('is-over'); });
+    }
+    dropzone.addEventListener('drop', event => acceptFile(event.dataTransfer.files[0]));
+    document.addEventListener('dragover', event => event.preventDefault());
+    document.addEventListener('drop', event => event.preventDefault());
+
+    function renderAscii(image, columns) {
+      const cellRatio = 0.52;
+      const rows = Math.max(1, Math.round(image.naturalHeight / image.naturalWidth * columns * cellRatio));
+      canvas.width = columns;
+      canvas.height = rows;
+      context.drawImage(image, 0, 0, columns, rows);
+      const pixels = context.getImageData(0, 0, columns, rows).data;
+      const ramp = '@%#*+=-:. ';
+      const lines = [];
+      asciiOutput.textContent = '';
+      for (let y = 0; y < rows; y++) {
+        let line = '';
+        const row = document.createElement('span');
+        for (let x = 0; x < columns; x++) {
+          const index = (y * columns + x) * 4;
+          const luminance = (pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114) / 255;
+          const character = ramp[Math.min(ramp.length - 1, Math.round(luminance * (ramp.length - 1)))];
+          line += character;
+          if (colorToggle.checked) {
+            const cell = document.createElement('span');
+            cell.style.color = `rgb(${Math.round(pixels[index] * 0.72)}, ${Math.round(pixels[index + 1] * 0.72)}, ${Math.round(pixels[index + 2] * 0.72)})`;
+            cell.textContent = character;
+            row.append(cell);
+          }
+        }
+        lines.push(line);
+        asciiOutput.append(row, document.createTextNode(y === rows - 1 ? '' : '\n'));
+      }
+      asciiText = lines.join('\n');
+      if (!colorToggle.checked) asciiOutput.textContent = asciiText;
+      document.querySelector('#width-value').textContent = columns;
+      document.querySelector('#result-dimensions').textContent = `${columns} × ${rows} CHARACTERS`;
+    }
+
+    function showResult() {
+      if (!loadedImage || !selectedDataUrl) return;
+      try {
+        sessionStorage.setItem('grayscale-image', selectedDataUrl);
+        sessionStorage.setItem('grayscale-filename', selectedFilename);
+      } catch {
+        uploadError.textContent = 'This image is too large for browser storage. Try a smaller image.';
+        return;
+      }
+      window.location.href = `${window.location.pathname}?result`;
+    }
+
+    function showUpload() {
+      window.location.href = window.location.pathname;
+    }
+
+    createButton.addEventListener('click', showResult);
+    document.querySelector('#back-button').addEventListener('click', showUpload);
+    widthRange.addEventListener('input', () => {
+      document.querySelector('#width-value').textContent = widthRange.value;
+      if (loadedImage) renderAscii(loadedImage, Number(widthRange.value));
+    });
+    colorToggle.addEventListener('change', () => {
+      if (loadedImage) renderAscii(loadedImage, Number(widthRange.value));
+    });
+    document.querySelector('#download-button').addEventListener('click', () => {
+      const blob = new Blob([asciiText], { type: 'text/plain;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `${selectedFilename.replace(/\.[^.]+$/, '') || 'portrait'}-ascii.txt`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+
+    if (new URLSearchParams(window.location.search).has('result')) {
+      selectedDataUrl = sessionStorage.getItem('grayscale-image') || '';
+      selectedFilename = sessionStorage.getItem('grayscale-filename') || 'portrait';
+      if (selectedDataUrl) {
+        if (window.matchMedia('(max-width: 720px)').matches) {
+          widthRange.value = Math.max(48, Math.min(160, Math.floor((window.innerWidth - 82) / 4.8)));
+        }
+        const image = new Image();
+        image.onload = () => {
+          loadedImage = image;
+          document.querySelector('#result-filename').textContent = selectedFilename;
+          document.querySelector('#result-thumb').src = selectedDataUrl;
+          document.querySelector('#source-image').src = selectedDataUrl;
+          uploadView.classList.add('hidden');
+          resultView.classList.remove('hidden');
+          document.title = `ASCII portrait · ${selectedFilename}`;
+          renderAscii(image, Number(widthRange.value));
+        };
+        image.onerror = showUpload;
+        image.src = selectedDataUrl;
+      } else {
+        showUpload();
+      }
+    }
+  </script>
+</body>
+</html>
