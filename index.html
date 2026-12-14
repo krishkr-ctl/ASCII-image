@@ -134,6 +134,11 @@
     .ascii-wrap { min-height: 420px; max-height: 68vh; overflow: auto; padding: 25px; background: #eeece4; }
     #ascii-output { width: max-content; min-width: 100%; margin: 0; color: #20231f; font: 8px/.78 var(--mono); white-space: pre; }
     .result-foot { padding: 12px 0 0; display: flex; justify-content: space-between; color: var(--muted); font: 10px var(--mono); }
+    .copy-toast { position: fixed; z-index: 10; top: 18px; right: 18px; max-width: min(360px, calc(100vw - 36px)); padding: 13px 17px; display: flex; align-items: center; gap: 11px; border: 1px solid var(--ink); border-left: 4px solid var(--green); background: var(--ink); color: var(--paper); box-shadow: 0 8px 26px #20231f2b; opacity: 0; transform: translateY(-10px); pointer-events: none; transition: opacity .18s, transform .18s; }
+    .copy-toast.is-visible { opacity: 1; transform: translateY(0); }
+    .copy-toast svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--green); }
+    .copy-toast strong { display: block; font: 600 12px var(--display); }
+    .copy-toast span { display: block; margin-top: 3px; color: #d3d5ca; font: 10px var(--mono); }
     .hidden { display: none !important; }
 
     @media (max-width: 720px) {
@@ -213,9 +218,10 @@
 
     <main id="result-view" class="hidden">
       <section class="result-head">
-        <div><p class="eyebrow">IMAGE STUDY 001 / YOUR ORIGINAL</p><h1>Made of <span>characters.</span></h1></div>
+        <div><p class="eyebrow" id="result-eyebrow">IMAGE STUDY 001 / YOUR ORIGINAL</p><h1 id="result-heading">Made of <span>characters.</span></h1></div>
         <div class="result-actions">
           <button type="button" class="secondary-button" id="back-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M19 12H5m6 6-6-6 6-6"/></svg>New image</button>
+          <button type="button" class="secondary-button" id="share-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.6 6.8-4.2m-6.8 7 6.8 4.2"/></svg>Share</button>
           <button type="button" class="primary-button" id="download-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>Download .txt</button>
         </div>
       </section>
@@ -230,11 +236,12 @@
         <div class="source-strip"><img id="source-image" alt="Original uploaded image"><p class="source-caption">ORIGINAL IMAGE<br>COLOR-SAMPLED ASCII BELOW</p></div>
         <div class="ascii-wrap"><pre id="ascii-output" aria-label="ASCII art portrait"></pre></div>
       </section>
-      <div class="result-foot"><span>GRAYSCALE / ASCII RENDER</span><span id="result-dimensions"></span></div>
+      <div class="result-foot"><span id="share-status" role="status" aria-live="polite">GRAYSCALE / ASCII RENDER</span><span id="result-dimensions"></span></div>
     </main>
 
     <footer class="footer"><span>GRAYSCALE © 2026</span><span>MADE FROM LIGHT &amp; LETTERS</span></footer>
   </div>
+  <div class="copy-toast" id="copy-toast" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><div><strong>Share link copied</strong><span>Send it to anyone to view your ASCII art.</span></div></div>
   <canvas id="render-canvas" class="hidden"></canvas>
 
   <script>
@@ -350,8 +357,92 @@
       window.location.href = window.location.pathname;
     }
 
+    function createShareUrl() {
+      const payload = JSON.stringify({ name: selectedFilename, text: asciiText });
+      const bytes = new TextEncoder().encode(payload);
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      const token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const shareUrl = `${window.location.origin}${window.location.pathname}#share=${token}`;
+      if (shareUrl.length > 60000) throw new Error('This artwork is too large for a share link. Reduce the detail and try again.');
+      return shareUrl;
+    }
+
+    async function copyShareUrl(shareUrl) {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(shareUrl);
+          return;
+        } catch {}
+      }
+      const temporaryInput = document.createElement('textarea');
+      temporaryInput.value = shareUrl;
+      temporaryInput.style.position = 'fixed';
+      temporaryInput.style.opacity = '0';
+      document.body.append(temporaryInput);
+      temporaryInput.select();
+      const copied = document.execCommand('copy');
+      temporaryInput.remove();
+      if (!copied) throw new Error('Could not copy the share link.');
+    }
+
+    async function shareArtwork() {
+      const status = document.querySelector('#share-status');
+      try {
+        const shareUrl = createShareUrl();
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: 'ASCII portrait', text: 'View this ASCII portrait on Grayscale', url: shareUrl });
+            status.textContent = 'Share link sent.';
+            return;
+          } catch (error) {
+            if (error.name === 'AbortError') return;
+          }
+        }
+        await copyShareUrl(shareUrl);
+        status.textContent = 'Share link copied. Send it to anyone.';
+        const toast = document.querySelector('#copy-toast');
+        toast.classList.add('is-visible');
+        window.clearTimeout(shareArtwork.toastTimer);
+        shareArtwork.toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 3500);
+      } catch (error) {
+        if (error.name !== 'AbortError') status.textContent = error.message || 'Could not create a share link.';
+      }
+    }
+
+    function displaySharedArtwork(token) {
+      try {
+        const base64 = token.replace(/-/g, '+').replace(/_/g, '/');
+        const binary = atob(base64 + '='.repeat((4 - base64.length % 4) % 4));
+        const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+        const artwork = JSON.parse(new TextDecoder().decode(bytes));
+        if (typeof artwork.text !== 'string' || artwork.text.length > 1000000) throw new Error('Invalid shared artwork.');
+        selectedFilename = typeof artwork.name === 'string' ? artwork.name : 'shared-portrait';
+        asciiText = artwork.text;
+        loadedImage = null;
+        document.querySelector('#result-filename').textContent = selectedFilename;
+        document.querySelector('#result-thumb').classList.add('hidden');
+        document.querySelector('.result-settings').classList.add('hidden');
+        document.querySelector('.source-strip').classList.add('hidden');
+        document.querySelector('#result-eyebrow').textContent = 'A PORTRAIT, SHARED';
+        document.querySelector('#result-heading').textContent = 'Shared artwork.';
+        document.querySelector('#share-status').textContent = 'GRAYSCALE / SHARED ASCII';
+        asciiOutput.textContent = asciiText;
+        const rows = asciiText.split('\n');
+        document.querySelector('#result-dimensions').textContent = `${rows[0].length} × ${rows.length} CHARACTERS`;
+        uploadView.classList.add('hidden');
+        resultView.classList.remove('hidden');
+        document.title = `Shared ASCII portrait · ${selectedFilename}`;
+      } catch {
+        showUpload();
+      }
+    }
+
     createButton.addEventListener('click', showResult);
     document.querySelector('#back-button').addEventListener('click', showUpload);
+    document.querySelector('#share-button').addEventListener('click', shareArtwork);
     widthRange.addEventListener('input', () => {
       document.querySelector('#width-value').textContent = widthRange.value;
       if (loadedImage) renderAscii(loadedImage, Number(widthRange.value));
@@ -368,7 +459,10 @@
       URL.revokeObjectURL(link.href);
     });
 
-    if (new URLSearchParams(window.location.search).has('result')) {
+    const sharedToken = new URLSearchParams(window.location.hash.slice(1)).get('share');
+    if (sharedToken) {
+      displaySharedArtwork(sharedToken);
+    } else if (new URLSearchParams(window.location.search).has('result')) {
       selectedDataUrl = sessionStorage.getItem('grayscale-image') || '';
       selectedFilename = sessionStorage.getItem('grayscale-filename') || 'portrait';
       if (selectedDataUrl) {
